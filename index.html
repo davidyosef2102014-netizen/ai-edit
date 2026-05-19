@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>✂️ AI Edit — עורך וידאו חכם</title>
+<link href="https://fonts.bunny.net/css2?family=assistant:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{--bg:#111;--surf:#1a1a1f;--surf2:#22232a;--surf3:#2a2b34;--border:#333;--text:#eee;--muted:#777;--blue:#3b82f6;--green:#22c55e;--red:#ef4444;--yellow:#f59e0b;--purple:#8b5cf6}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:'Assistant',sans-serif;overflow:hidden;user-select:none}
+button{font-family:inherit;cursor:pointer;border:none}
+
+/* ═══ TOPBAR ═══ */
+.topbar{height:46px;background:var(--surf);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 14px;gap:10px;flex-shrink:0;z-index:100}
+.logo{font-size:16px;font-weight:800;background:linear-gradient(135deg,#3b82f6,#8b5cf6);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-left:8px}
+.tb-sep{width:1px;height:22px;background:var(--border);margin:0 4px}
+.tb-btn{padding:6px 12px;border-radius:8px;background:var(--surf2);color:var(--text);font-size:12px;font-weight:600;display:flex;align-items:center;gap:5px;transition:all .15s}
+.tb-btn:hover{background:var(--surf3)}
+.tb-btn.primary{background:var(--blue);color:#fff}
+.tb-btn.primary:hover{opacity:.88}
+.tb-btn.ai{background:linear-gradient(135deg,#8b5cf6,#3b82f6);color:#fff}
+.tb-btn.danger{background:var(--red);color:#fff}
+.tb-title{flex:1;text-align:center;font-size:13px;font-weight:600;color:var(--muted)}
+#export-btn{background:linear-gradient(135deg,#22c55e,#16a34a);color:#fff}
+
+/* ═══ LAYOUT ═══ */
+.workspace{display:flex;height:calc(100vh - 46px);flex-direction:column}
+.top-area{display:flex;flex:1;overflow:hidden;min-height:0}
+.left-panel{width:220px;flex-shrink:0;background:var(--surf);border-left:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.center-panel{flex:1;display:flex;flex-direction:column;background:#000;overflow:hidden;position:relative}
+.right-panel{width:230px;flex-shrink:0;background:var(--surf);border-right:1px solid var(--border);display:flex;flex-direction:column;overflow:hidden}
+.timeline-area{height:160px;flex-shrink:0;background:var(--surf);border-top:1px solid var(--border)}
+
+/* ═══ LEFT PANEL ═══ */
+.panel-title{padding:10px 12px;font-size:11px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--border)}
+.drop-zone{margin:10px;border:1.5px dashed var(--border);border-radius:12px;padding:18px 10px;text-align:center;cursor:pointer;transition:all .2s;font-size:12px;color:var(--muted)}
+.drop-zone:hover,.drop-zone.drag{border-color:var(--blue);background:rgba(59,130,246,.06);color:var(--blue)}
+.drop-zone .dz-icon{font-size:26px;margin-bottom:6px}
+.clips-list{flex:1;overflow-y:auto;padding:8px}
+.clip-thumb{background:var(--surf2);border-radius:10px;padding:8px;margin-bottom:7px;cursor:grab;border:1.5px solid transparent;transition:all .15s;position:relative}
+.clip-thumb:hover{border-color:var(--blue)}
+.clip-thumb.selected{border-color:var(--blue);background:rgba(59,130,246,.1)}
+.clip-thumb video,.clip-thumb canvas{width:100%;height:68px;object-fit:cover;border-radius:7px;display:block;background:#000}
+.clip-info{padding:5px 2px 0}
+.clip-name{font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.clip-dur{font-size:10px;color:var(--muted)}
+.clip-add-btn{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);background:var(--blue);color:#fff;border:none;border-radius:50px;padding:3px 10px;font-size:10px;font-weight:700;cursor:pointer;opacity:0;transition:opacity .15s}
+.clip-thumb:hover .clip-add-btn{opacity:1}
+
+/* ═══ PREVIEW ═══ */
+.preview-wrap{flex:1;display:flex;align-items:center;justify-content:center;background:#000;position:relative;overflow:hidden}
+#preview-canvas{max-width:100%;max-height:100%;display:block}
+.preview-overlay{position:absolute;inset:0;pointer-events:none}
+.subtitle-display{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:rgba(0,0,0,.75);color:#fff;font-size:16px;font-weight:700;padding:5px 14px;border-radius:8px;white-space:nowrap;display:none;text-align:center;max-width:90%}
+.no-video-msg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);font-size:14px;gap:10px}
+.no-video-msg .icon{font-size:50px;opacity:.3}
+
+/* controls */
+.controls{background:var(--surf);border-top:1px solid var(--border);padding:8px 16px;display:flex;align-items:center;gap:10px;flex-shrink:0}
+.ctrl-btn{width:34px;height:34px;border-radius:50%;background:var(--surf2);color:var(--text);font-size:16px;display:flex;align-items:center;justify-content:center;transition:all .15s}
+.ctrl-btn:hover{background:var(--surf3)}
+.ctrl-btn.play{background:var(--blue);color:#fff;width:40px;height:40px;font-size:18px}
+.ctrl-btn.play:hover{opacity:.88}
+.time-display{font-size:12px;font-weight:700;color:var(--muted);min-width:90px;text-align:center}
+.progress-wrap{flex:1;height:5px;background:var(--surf3);border-radius:3px;cursor:pointer;position:relative}
+.progress-fill{height:100%;background:var(--blue);border-radius:3px;pointer-events:none}
+.vol-slider{width:70px;accent-color:var(--blue)}
+
+/* ═══ RIGHT PANEL — AI + TOOLS ═══ */
+.ai-tabs{display:flex;border-bottom:1px solid var(--border)}
+.ai-tab{flex:1;padding:8px 4px;text-align:center;font-size:11px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;transition:all .15s}
+.ai-tab.active{color:var(--text);border-bottom-color:var(--purple)}
+.ai-body{flex:1;overflow-y:auto;padding:10px}
+.tool-section{margin-bottom:14px}
+.tool-label{font-size:10px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-bottom:6px}
+.ai-action-btn{width:100%;padding:8px 10px;border-radius:9px;background:linear-gradient(135deg,#8b5cf6,#3b82f6);color:#fff;font-size:12px;font-weight:700;margin-bottom:6px;display:flex;align-items:center;gap:6px;transition:opacity .15s}
+.ai-action-btn:hover{opacity:.88}
+.ai-action-btn.green{background:linear-gradient(135deg,#22c55e,#16a34a)}
+.ai-action-btn.yellow{background:linear-gradient(135deg,#f59e0b,#d97706)}
+.ai-result{background:var(--surf2);border-radius:9px;padding:9px;font-size:12px;line-height:1.6;color:var(--text);margin-bottom:8px;display:none;white-space:pre-wrap}
+.ai-result.visible{display:block}
+.ai-spinner{display:none;text-align:center;padding:10px;font-size:20px;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.ai-spinner.visible{display:block}
+
+/* filters */
+.filter-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:8px}
+.filter-btn{padding:7px;border-radius:8px;background:var(--surf2);color:var(--text);font-size:11px;font-weight:600;transition:all .15s;border:1.5px solid transparent}
+.filter-btn:hover{background:var(--surf3)}
+.filter-btn.active{border-color:var(--blue);background:rgba(59,130,246,.1);color:var(--blue)}
+.slider-row{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
+.slider-row label{font-size:11px;color:var(--muted);display:flex;justify-content:space-between}
+.slider-row input[type=range]{width:100%;accent-color:var(--blue)}
+
+/* text overlay */
+.text-input{width:100%;padding:7px 9px;background:var(--surf2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:inherit;font-size:12px;outline:none;resize:none;margin-bottom:6px}
+.text-input:focus{border-color:var(--blue)}
+
+/* subtitles */
+.subtitle-list{max-height:160px;overflow-y:auto;background:var(--surf2);border-radius:8px;padding:6px}
+.sub-item{font-size:11px;padding:4px 6px;border-radius:6px;margin-bottom:3px;cursor:pointer;display:flex;gap:6px}
+.sub-item:hover{background:var(--surf3)}
+.sub-time{color:var(--blue);font-weight:700;min-width:40px;flex-shrink:0}
+.sub-text{color:var(--text);flex:1}
+
+/* ═══ TIMELINE ═══ */
+.timeline-header{height:24px;background:var(--surf2);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 10px;gap:8px}
+.tl-label{font-size:10px;font-weight:700;color:var(--muted);width:60px;flex-shrink:0}
+.tl-ruler{flex:1;overflow:hidden;position:relative;height:24px}
+.tl-ruler-marks{position:absolute;top:0;left:0;height:100%;display:flex;align-items:center;pointer-events:none}
+.tl-body{height:calc(160px - 24px);display:flex;overflow-x:auto;overflow-y:hidden}
+.tl-labels{width:60px;flex-shrink:0;border-left:1px solid var(--border);background:var(--surf2)}
+.tl-label-row{height:44px;display:flex;align-items:center;padding:0 8px;border-bottom:1px solid var(--border);font-size:10px;font-weight:700;color:var(--muted)}
+.tl-tracks{flex:1;position:relative;overflow-x:auto}
+.tl-track{height:44px;border-bottom:1px solid var(--border);position:relative;min-width:100%}
+.tl-playhead{position:absolute;top:0;bottom:0;width:2px;background:var(--red);z-index:10;pointer-events:none;cursor:col-resize}
+.tl-playhead::before{content:'▼';color:var(--red);font-size:10px;position:absolute;top:-14px;left:50%;transform:translateX(-50%)}
+.tl-clip{position:absolute;top:3px;height:38px;border-radius:6px;cursor:pointer;overflow:hidden;border:1.5px solid rgba(255,255,255,.15);display:flex;align-items:center;padding:0 6px;font-size:10px;font-weight:700;color:#fff;white-space:nowrap;transition:border-color .15s;min-width:30px}
+.tl-clip:hover{border-color:rgba(255,255,255,.5)}
+.tl-clip.selected{border-color:#fff}
+.tl-clip .clip-label{overflow:hidden;text-overflow:ellipsis}
+.tl-clip .tl-trim-r,.tl-clip .tl-trim-l{position:absolute;top:0;bottom:0;width:8px;background:rgba(255,255,255,.3);cursor:col-resize}
+.tl-trim-l{left:0;border-radius:4px 0 0 4px}
+.tl-trim-r{right:0;border-radius:0 4px 4px 0}
+.tl-empty{display:flex;align-items:center;justify-content:center;height:100%;color:var(--muted);font-size:12px;padding:0 20px;text-align:center}
+
+/* export progress */
+.export-overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:999;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px}
+.export-overlay.visible{display:flex}
+.export-progress{width:320px;height:8px;background:var(--surf2);border-radius:4px;overflow:hidden}
+.export-progress-fill{height:100%;background:linear-gradient(90deg,#22c55e,#3b82f6);border-radius:4px;transition:width .3s}
+.export-label{font-size:15px;font-weight:700;color:var(--text)}
+.export-sub{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+
+<!-- EXPORT OVERLAY -->
+<div class="export-overlay" id="export-overlay">
+  <div style="font-size:36px">🎬</div>
+  <div class="export-label" id="export-label">מייצא וידאו...</div>
+  <div class="export-progress"><div class="export-progress-fill" id="export-prog" style="width:0%"></div></div>
+  <div class="export-sub" id="export-sub">אנא המתן</div>
+</div>
+
+<!-- TOPBAR -->
+<div class="topbar">
+  <div class="logo">✂️ AI Edit</div>
+  <div class="tb-sep"></div>
+  <button class="tb-btn" onclick="document.getElementById('file-in').click()">📁 ייבוא קליפ</button>
+  <input type="file" id="file-in" accept="video/*,audio/*" multiple style="display:none" onchange="importFiles(this)">
+  <button class="tb-btn" onclick="document.getElementById('audio-in').click()">🎵 ייבוא מוזיקה</button>
+  <input type="file" id="audio-in" accept="audio/*" style="display:none" onchange="importAudio(this)">
+  <div class="tb-sep"></div>
+  <button class="tb-btn ai" onclick="runAIAll()">🤖 AI קסם</button>
+  <div class="tb-title" id="proj-title">פרויקט חדש</div>
+  <button class="tb-btn" id="export-btn" onclick="startExport()">⬇️ ייצא וידאו</button>
+</div>
+
+<div class="workspace">
+  <div class="top-area">
+
+    <!-- LEFT: clips -->
+    <div class="left-panel">
+      <div class="panel-title">📁 מדיה</div>
+      <div class="drop-zone" id="drop-zone" onclick="document.getElementById('file-in').click()">
+        <div class="dz-icon">🎬</div>
+        <div>גרור קליפים לכאן<br>או לחץ לייבא</div>
+      </div>
+      <div class="clips-list" id="clips-list"></div>
+    </div>
+
+    <!-- CENTER: preview -->
+    <div class="center-panel">
+      <div class="preview-wrap" id="preview-wrap">
+        <canvas id="preview-canvas" width="1280" height="720"></canvas>
+        <div class="preview-overlay">
+          <div class="subtitle-display" id="subtitle-display"></div>
+        </div>
+        <div class="no-video-msg" id="no-video-msg">
+          <div class="icon">🎬</div>
+          <div>ייבא סרטון כדי להתחיל</div>
+          <div style="font-size:11px">גרור קליפ לציר הזמן</div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="ctrl-btn" onclick="seekRelative(-5)" title="5 שניות אחורה">⏮</button>
+        <button class="ctrl-btn play" id="play-btn" onclick="togglePlay()">▶</button>
+        <button class="ctrl-btn" onclick="seekRelative(5)" title="5 שניות קדימה">⏭</button>
+        <div class="time-display" id="time-display">0:00 / 0:00</div>
+        <div class="progress-wrap" id="progress-wrap" onclick="seekByClick(event)">
+          <div class="progress-fill" id="progress-fill" style="width:0%"></div>
+        </div>
+        <span style="font-size:14px">🔊</span>
+        <input class="vol-slider" type="range" min="0" max="1" step="0.05" value="1" oninput="setVolume(this.value)">
+      </div>
+    </div>
+
+    <!-- RIGHT: AI + tools -->
+    <div class="right-panel">
+      <div class="ai-tabs">
+        <div class="ai-tab active" onclick="switchAITab('ai')">🤖 AI</div>
+        <div class="ai-tab" onclick="switchAITab('filters')">🎨 פילטרים</div>
+        <div class="ai-tab" onclick="switchAITab('text')">✍️ טקסט</div>
+      </div>
+
+      <!-- AI TAB -->
+      <div class="ai-body" id="ai-tab-ai">
+        <div class="tool-section">
+          <div class="tool-label">🤖 AI חכם</div>
+          <button class="ai-action-btn" onclick="aiGenerateTitle()">✨ צור כותרת לסרטון</button>
+          <div class="ai-spinner" id="spin-title">🔄</div>
+          <div class="ai-result" id="res-title"></div>
+          <button class="ai-action-btn" onclick="aiGenerateDesc()">📝 כתוב תיאור</button>
+          <div class="ai-spinner" id="spin-desc">🔄</div>
+          <div class="ai-result" id="res-desc"></div>
+          <button class="ai-action-btn green" onclick="aiAutoSubtitles()">🎙️ כתוביות אוטומטיות</button>
+          <div class="ai-spinner" id="spin-sub">🔄</div>
+          <div class="ai-result" id="res-sub"></div>
+          <button class="ai-action-btn yellow" onclick="aiSuggestEdit()">✂️ הצע עריכה חכמה</button>
+          <div class="ai-spinner" id="spin-edit">🔄</div>
+          <div class="ai-result" id="res-edit"></div>
+        </div>
+        <div class="tool-section">
+          <div class="tool-label">🎙️ כתוביות</div>
+          <div class="subtitle-list" id="subtitle-list"><div style="color:var(--muted);font-size:11px;padding:6px">הפעל "כתוביות אוטומטיות" כדי להתחיל</div></div>
+        </div>
+      </div>
+
+      <!-- FILTERS TAB -->
+      <div class="ai-body" id="ai-tab-filters" style="display:none">
+        <div class="tool-section">
+          <div class="tool-label">פילטרים מוכנים</div>
+          <div class="filter-grid">
+            <button class="filter-btn active" onclick="setFilter('none',this)">ללא</button>
+            <button class="filter-btn" onclick="setFilter('warm',this)">🌅 חמים</button>
+            <button class="filter-btn" onclick="setFilter('cool',this)">❄️ קריר</button>
+            <button class="filter-btn" onclick="setFilter('bw',this)">⬛ שחל"ב</button>
+            <button class="filter-btn" onclick="setFilter('vintage',this)">📸 וינטג'</button>
+            <button class="filter-btn" onclick="setFilter('vivid',this)">🌈 חי</button>
+            <button class="filter-btn" onclick="setFilter('dark',this)">🌑 כהה</button>
+            <button class="filter-btn" onclick="setFilter('fade',this)">🌫️ דהוי</button>
+          </div>
+        </div>
+        <div class="tool-section">
+          <div class="tool-label">כיוונון</div>
+          <div class="slider-row">
+            <label>בהירות <span id="lbl-bright">100%</span></label>
+            <input type="range" min="0" max="200" value="100" oninput="setAdj('brightness',this.value,'lbl-bright','%')">
+          </div>
+          <div class="slider-row">
+            <label>ניגודיות <span id="lbl-cont">100%</span></label>
+            <input type="range" min="0" max="200" value="100" oninput="setAdj('contrast',this.value,'lbl-cont','%')">
+          </div>
+          <div class="slider-row">
+            <label>רוויה <span id="lbl-sat">100%</span></label>
+            <input type="range" min="0" max="200" value="100" oninput="setAdj('saturation',this.value,'lbl-sat','%')">
+          </div>
+          <div class="slider-row">
+            <label>חמימות <span id="lbl-hue">0°</span></label>
+            <input type="range" min="-60" max="60" value="0" oninput="setAdj('hue',this.value,'lbl-hue','°')">
+          </div>
+          <div class="slider-row">
+            <label>טשטוש <span id="lbl-blur">0px</span></label>
+            <input type="range" min="0" max="10" value="0" step="0.5" oninput="setAdj('blur',this.value,'lbl-blur','px')">
+          </div>
+        </div>
+      </div>
+
+      <!-- TEXT TAB -->
+      <div class="ai-body" id="ai-tab-text" style="display:none">
+        <div class="tool-section">
+          <div class="tool-label">הוספת טקסט</div>
+          <textarea class="text-input" id="text-content" placeholder="הכנס טקסט..." rows="3"></textarea>
+          <div class="slider-row">
+            <label>גודל <span id="lbl-fs">40px</span></label>
+            <input type="range" min="14" max="100" value="40" oninput="document.getElementById('lbl-fs').textContent=this.value+'px';textProps.fontSize=+this.value;drawFrame()">
+          </div>
+          <div class="slider-row">
+            <label>מיקום Y <span id="lbl-ty">80%</span></label>
+            <input type="range" min="5" max="95" value="80" oninput="document.getElementById('lbl-ty').textContent=this.value+'%';textProps.y=this.value/100;drawFrame()">
+          </div>
+          <div style="margin-bottom:8px">
+            <div class="tool-label" style="margin-bottom:5px">צבע</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              ${['#ffffff','#ffff00','#ff4444','#44ff88','#4488ff','#ff88ff'].map(c=>`<div onclick="textProps.color='${c}';drawFrame()" style="width:26px;height:26px;border-radius:6px;background:${c};cursor:pointer;border:2px solid #444"></div>`).join('')}
+            </div>
+          </div>
+          <button class="ai-action-btn" onclick="addTextOverlay()">✓ הוסף לסרטון</button>
+          <div class="tool-label" style="margin-top:10px">טקסטים פעילים</div>
+          <div id="text-layers-list" style="font-size:11px;color:var(--muted)">אין טקסטים עדיין</div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- TIMELINE -->
+  <div class="timeline-area">
+    <div class="timeline-header">
+      <div class="tl-label" style="font-size:10px;font-weight:700;color:var(--muted)">🎬 ציר זמן</div>
+      <div class="tl-ruler" id="tl-ruler"></div>
+      <button class="tb-btn" style="font-size:10px;padding:3px 8px;margin-right:6px" onclick="clearTimeline()">🗑 נקה</button>
+    </div>
+    <div class="tl-body">
+      <div class="tl-labels">
+        <div class="tl-label-row">וידאו</div>
+        <div class="tl-label-row">מוזיקה</div>
+        <div class="tl-label-row" style="font-size:9px">כתוביות</div>
+      </div>
+      <div class="tl-tracks" id="tl-tracks">
+        <div class="tl-track" id="tl-video" ondragover="event.preventDefault()" ondrop="dropClipToTimeline(event,'video')">
+          <div class="tl-empty" id="tl-empty-msg">גרור קליפ מהמדיה לכאן</div>
+        </div>
+        <div class="tl-track" id="tl-audio" style="background:rgba(34,197,94,.03)"></div>
+        <div class="tl-track" id="tl-subs" style="background:rgba(139,92,246,.03);height:28px"></div>
+        <div class="tl-playhead" id="tl-playhead" style="left:0px"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ═══════════ STATE ═══════════ */
+let mediaClips = [];   // imported clips
+let timeline = [];     // {clipId, start, duration, trimIn, trimOut, color, x, w}
+let audioTrack = null; // {file, audioEl}
+let textLayers = [];   // {text, fontSize, y, color, startTime, endTime}
+let subtitles = [];    // {time, text}
+
+let currentTime = 0;
+let totalDuration = 0;
+let isPlaying = false;
+let animId = null;
+let lastTimestamp = 0;
+let volume = 1;
+
+let filterPreset = 'none';
+let adjustments = {brightness:100, contrast:100, saturation:100, hue:0, blur:0};
+let textProps = {fontSize:40, y:0.8, color:'#ffffff'};
+
+let selectedClip = null;
+let activeAITab = 'ai';
+
+const TL_SCALE = 80; // px per second
+const canvas = document.getElementById('preview-canvas');
+const ctx = canvas.getContext('2d');
+
+/* ═══════════ IMPORT ═══════════ */
+function importFiles(input){
+  Array.from(input.files).forEach(f=>{
+    if(f.type.startsWith('video/')) addClip(f);
+  });
+  input.value='';
+}
+function importAudio(input){
+  const f=input.files[0]; if(!f) return;
+  if(audioTrack) audioTrack.el.pause();
+  const el=document.createElement('audio');
+  el.src=URL.createObjectURL(f); el.volume=volume;
+  audioTrack={file:f, el};
+  renderAudioTrack();
+  input.value='';
+}
+
+function addClip(file){
+  const id='clip_'+Date.now()+'_'+Math.random().toString(36).slice(2);
+  const videoEl=document.createElement('video');
+  videoEl.src=URL.createObjectURL(file);
+  videoEl.preload='metadata';
+  videoEl.muted=true;
+  videoEl.onloadedmetadata=()=>{
+    const clip={id, file, name:file.name.replace(/\.[^.]+$/,''), duration:videoEl.duration, videoEl, color:randColor()};
+    mediaClips.push(clip);
+    renderClipsList();
+  };
+}
+
+function renderClipsList(){
+  const list=document.getElementById('clips-list');
+  list.innerHTML='';
+  mediaClips.forEach(c=>{
+    const d=document.createElement('div');
+    d.className='clip-thumb'+(selectedClip===c.id?' selected':'');
+    d.draggable=true;
+    d.ondragstart=e=>{ e.dataTransfer.setData('clipId',c.id); };
+    d.onclick=()=>{ selectedClip=c.id; renderClipsList(); };
+    // thumbnail from video
+    const vc=document.createElement('canvas');
+    vc.width=160; vc.height=68;
+    const vctx=vc.getContext('2d');
+    c.videoEl.currentTime=0.1;
+    c.videoEl.onseeked=()=>{ vctx.drawImage(c.videoEl,0,0,160,68); };
+    d.innerHTML=`<div class="clip-info"><div class="clip-name">${c.name}</div><div class="clip-dur">${fmtTime(c.duration)}</div></div><button class="clip-add-btn" onclick="addClipToTimeline('${c.id}')">+ הוסף</button>`;
+    d.prepend(vc);
+    list.appendChild(d);
+  });
+}
+
+/* ═══════════ TIMELINE ═══════════ */
+function addClipToTimeline(clipId){
+  const clip=mediaClips.find(c=>c.id===clipId);
+  if(!clip) return;
+  const start=timeline.reduce((s,t)=>Math.max(s,t.start+t.duration),0);
+  timeline.push({clipId, start, duration:clip.duration, trimIn:0, trimOut:clip.duration, color:clip.color});
+  updateDuration(); renderTimeline(); document.getElementById('no-video-msg').style.display='none';
+}
+
+function dropClipToTimeline(e, track){
+  e.preventDefault();
+  const clipId=e.dataTransfer.getData('clipId');
+  if(clipId) addClipToTimeline(clipId);
+}
+
+function renderTimeline(){
+  const tracks=document.getElementById('tl-tracks');
+  const videoTrack=document.getElementById('tl-video');
+  // clear clip elements
+  videoTrack.querySelectorAll('.tl-clip').forEach(el=>el.remove());
+  const empty=document.getElementById('tl-empty-msg');
+  if(empty) empty.style.display=timeline.length?'none':'flex';
+
+  const totalW=Math.max(totalDuration*TL_SCALE+200, tracks.parentElement.clientWidth);
+  [videoTrack, document.getElementById('tl-audio'), document.getElementById('tl-subs')].forEach(t=>t.style.width=totalW+'px');
+
+  timeline.forEach((t,i)=>{
+    const clip=mediaClips.find(c=>c.id===t.clipId);
+    if(!clip) return;
+    const el=document.createElement('div');
+    el.className='tl-clip';
+    el.style.cssText=`left:${t.start*TL_SCALE}px;width:${t.duration*TL_SCALE}px;background:${t.color};`;
+    el.innerHTML=`<div class="tl-trim-l" onmousedown="startTrim(event,${i},'left')"></div><div class="clip-label">${clip.name}</div><div class="tl-trim-r" onmousedown="startTrim(event,${i},'right')"></div>`;
+    el.onclick=()=>{ currentTime=t.start; updatePlayhead(); drawFrame(); };
+    el.ondblclick=()=>{ timeline.splice(i,1); updateDuration(); renderTimeline(); };
+    videoTrack.appendChild(el);
+  });
+  updatePlayhead();
+}
+
+function renderAudioTrack(){
+  const track=document.getElementById('tl-audio');
+  track.innerHTML='';
+  if(!audioTrack) return;
+  const el=document.createElement('div');
+  el.className='tl-clip';
+  const dur=audioTrack.el.duration||30;
+  el.style.cssText=`left:0;width:${dur*TL_SCALE}px;background:linear-gradient(90deg,#22c55e,#16a34a);`;
+  el.innerHTML=`<div class="clip-label">🎵 ${audioTrack.file.name.replace(/\.[^.]+$/,'')}</div>`;
+  track.appendChild(el);
+}
+
+let trimState=null;
+function startTrim(e, idx, side){
+  e.stopPropagation();
+  trimState={idx, side, startX:e.clientX, origDur:timeline[idx].duration, origStart:timeline[idx].start};
+  const mm=ev=>{
+    if(!trimState) return;
+    const dx=(ev.clientX-trimState.startX)/TL_SCALE;
+    const t=timeline[trimState.idx];
+    const clip=mediaClips.find(c=>c.id===t.clipId);
+    if(trimState.side==='right'){
+      t.duration=Math.max(0.5, Math.min(clip.duration-t.trimIn, trimState.origDur+dx));
+      t.trimOut=t.trimIn+t.duration;
+    } else {
+      const newIn=Math.max(0, Math.min(clip.duration-0.5, t.trimIn-dx));
+      const diff=newIn-t.trimIn;
+      t.trimIn=newIn; t.start=trimState.origStart+diff; t.duration=trimState.origDur-diff;
+    }
+    updateDuration(); renderTimeline();
+  };
+  const mu=()=>{ trimState=null; document.removeEventListener('mousemove',mm); document.removeEventListener('mouseup',mu); };
+  document.addEventListener('mousemove',mm); document.addEventListener('mouseup',mu);
+}
+
+function clearTimeline(){ timeline=[]; totalDuration=0; currentTime=0; updateDuration(); renderTimeline(); drawFrame(); }
+
+function updateDuration(){
+  totalDuration=timeline.reduce((s,t)=>Math.max(s,t.start+t.duration),0);
+  if(audioTrack?.el.duration) totalDuration=Math.max(totalDuration,audioTrack.el.duration);
+}
+
+/* ═══════════ PLAYBACK ═══════════ */
+function togglePlay(){
+  if(isPlaying) pause(); else play();
+}
+function play(){
+  if(!timeline.length && !audioTrack) return;
+  isPlaying=true;
+  document.getElementById('play-btn').textContent='⏸';
+  if(audioTrack){ audioTrack.el.currentTime=currentTime; audioTrack.el.volume=volume; audioTrack.el.play().catch(()=>{}); }
+  lastTimestamp=performance.now();
+  animId=requestAnimationFrame(tick);
+}
+function pause(){
+  isPlaying=false;
+  document.getElementById('play-btn').textContent='▶';
+  cancelAnimationFrame(animId);
+  if(audioTrack) audioTrack.el.pause();
+  // pause all clip videos
+  mediaClips.forEach(c=>c.videoEl.pause());
+}
+function tick(ts){
+  const dt=(ts-lastTimestamp)/1000;
+  lastTimestamp=ts;
+  currentTime=Math.min(currentTime+dt, totalDuration||99);
+  if(currentTime>=totalDuration && totalDuration>0){ pause(); currentTime=0; }
+  updatePlayhead();
+  drawFrame();
+  updateSubtitle();
+  if(isPlaying) animId=requestAnimationFrame(tick);
+}
+
+function drawFrame(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#000';
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // find active clip
+  const active=timeline.find(t=>currentTime>=t.start && currentTime<t.start+t.duration);
+  if(active){
+    const clip=mediaClips.find(c=>c.id===active.clipId);
+    if(clip){
+      const clipTime=active.trimIn+(currentTime-active.start);
+      if(!isPlaying || Math.abs(clip.videoEl.currentTime-clipTime)>0.2){
+        clip.videoEl.currentTime=clipTime;
+      }
+      if(isPlaying && clip.videoEl.paused){ clip.videoEl.play().catch(()=>{}); }
+      // apply filter
+      ctx.filter=buildFilter();
+      ctx.drawImage(clip.videoEl,0,0,canvas.width,canvas.height);
+      ctx.filter='none';
+    }
+  }
+
+  // text layers
+  textLayers.forEach(tl=>{
+    if(currentTime>=tl.startTime && currentTime<=tl.endTime){
+      ctx.font=`bold ${tl.fontSize}px Assistant, sans-serif`;
+      ctx.textAlign='center';
+      ctx.textBaseline='middle';
+      const x=canvas.width/2;
+      const y=canvas.height*tl.y;
+      ctx.fillStyle='rgba(0,0,0,0.5)';
+      const metrics=ctx.measureText(tl.text);
+      ctx.fillRect(x-metrics.width/2-10,y-tl.fontSize/2-6,metrics.width+20,tl.fontSize+12);
+      ctx.fillStyle=tl.color;
+      ctx.fillText(tl.text,x,y);
+    }
+  });
+}
+
+function buildFilter(){
+  const a=adjustments;
+  const presets={
+    none:'', warm:'sepia(0.3) saturate(1.3)',
+    cool:'hue-rotate(30deg) saturate(0.9)',
+    bw:'grayscale(1)', vintage:'sepia(0.5) contrast(1.1) brightness(0.9)',
+    vivid:'saturate(1.8) contrast(1.1)', dark:'brightness(0.7) contrast(1.2)',
+    fade:'brightness(1.1) saturate(0.6) contrast(0.85)'
+  };
+  const preset=presets[filterPreset]||'';
+  return `brightness(${a.brightness}%) contrast(${a.contrast}%) saturate(${a.saturation}%) hue-rotate(${a.hue}deg) blur(${a.blur}px) ${preset}`.trim();
+}
+
+function updatePlayhead(){
+  const ph=document.getElementById('tl-playhead');
+  ph.style.left=(currentTime*TL_SCALE)+'px';
+  const pct=totalDuration>0?(currentTime/totalDuration)*100:0;
+  document.getElementById('progress-fill').style.width=pct+'%';
+  document.getElementById('time-display').textContent=fmtTime(currentTime)+' / '+fmtTime(totalDuration);
+}
+
+function seekRelative(sec){ currentTime=Math.max(0,Math.min(totalDuration,currentTime+sec)); updatePlayhead(); drawFrame(); }
+function seekByClick(e){
+  const rect=e.currentTarget.getBoundingClientRect();
+  const pct=(e.clientX-rect.left)/rect.width;
+  currentTime=pct*totalDuration;
+  if(audioTrack) audioTrack.el.currentTime=currentTime;
+  updatePlayhead(); drawFrame();
+}
+function setVolume(v){ volume=parseFloat(v); if(audioTrack) audioTrack.el.volume=volume; }
+
+/* ═══════════ SUBTITLE ═══════════ */
+function updateSubtitle(){
+  const sub=subtitles.find(s=>currentTime>=s.time && currentTime<s.time+3);
+  const el=document.getElementById('subtitle-display');
+  if(sub){ el.textContent=sub.text; el.style.display='block'; }
+  else el.style.display='none';
+}
+
+/* ═══════════ FILTERS ═══════════ */
+function setFilter(name,btn){
+  filterPreset=name;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  drawFrame();
+}
+function setAdj(prop,val,lblId,unit){
+  adjustments[prop]=parseFloat(val);
+  document.getElementById(lblId).textContent=val+unit;
+  drawFrame();
+}
+
+/* ═══════════ TEXT OVERLAY ═══════════ */
+function addTextOverlay(){
+  const text=document.getElementById('text-content').value.trim();
+  if(!text) return;
+  textLayers.push({text, fontSize:textProps.fontSize, y:textProps.y, color:textProps.color, startTime:currentTime, endTime:Math.min(currentTime+5, totalDuration||99)});
+  document.getElementById('text-content').value='';
+  renderTextLayers(); drawFrame();
+}
+function renderTextLayers(){
+  const el=document.getElementById('text-layers-list');
+  if(!textLayers.length){ el.textContent='אין טקסטים עדיין'; return; }
+  el.innerHTML=textLayers.map((t,i)=>`<div style="background:var(--surf2);border-radius:7px;padding:6px 8px;margin-bottom:5px;display:flex;align-items:center;gap:6px">
+    <span style="flex:1;font-size:11px">${t.text}</span>
+    <span style="font-size:10px;color:var(--muted)">${fmtTime(t.startTime)}</span>
+    <button onclick="textLayers.splice(${i},1);renderTextLayers();drawFrame()" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:13px">✕</button>
+  </div>`).join('');
+}
+
+/* ═══════════ AI ═══════════ */
+async function callAI(prompt){
+  try{
+    const res=await fetch('https://text.pollinations.ai/'+encodeURIComponent(prompt)+'?model=openai&seed='+Math.floor(Math.random()*9999),{signal:AbortSignal.timeout(20000)});
+    if(res.ok){ const t=(await res.text()).trim(); if(t&&t.length>2) return t; }
+  }catch{}
+  try{
+    const res=await fetch('https://text.pollinations.ai/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:[{role:'user',content:prompt}],model:'openai',stream:false}),signal:AbortSignal.timeout(20000)});
+    if(res.ok){
+      let t=(await res.text()).trim();
+      if(t.startsWith('{')){ try{const j=JSON.parse(t);t=j?.choices?.[0]?.message?.content||t;}catch{} }
+      return t;
+    }
+  }catch{}
+  return null;
+}
+
+function showAISpin(id){ document.getElementById('spin-'+id).classList.add('visible'); document.getElementById('res-'+id).classList.remove('visible'); }
+function hideAISpin(id, text){ document.getElementById('spin-'+id).classList.remove('visible'); const el=document.getElementById('res-'+id); el.textContent=text||''; el.classList.toggle('visible',!!text); }
+
+async function aiGenerateTitle(){
+  const dur=fmtTime(totalDuration);
+  const clips=mediaClips.map(c=>c.name).join(', ');
+  showAISpin('title');
+  const r=await callAI(`אתה עוזר עריכת וידאו. הסרטון הוא באורך ${dur} ומורכב מקליפים: ${clips||'לא ידוע'}. צור 3 כותרות מעניינות לסרטון בעברית. קצר וקליט.`);
+  hideAISpin('title', r||'לא הצלחתי ליצור כותרת');
+}
+async function aiGenerateDesc(){
+  const dur=fmtTime(totalDuration);
+  showAISpin('desc');
+  const r=await callAI(`כתוב תיאור קצר לסרטון וידאו באורך ${dur} בעברית. כלול 3-4 משפטים ו-5 האשטאגים רלוונטיים.`);
+  hideAISpin('desc', r||'לא הצלחתי לכתוב תיאור');
+}
+async function aiSuggestEdit(){
+  if(!timeline.length){ alert('הוסף קליפים לציר הזמן קודם'); return; }
+  showAISpin('edit');
+  const info=timeline.map((t,i)=>`קליפ ${i+1}: ${fmtTime(t.duration)}`).join(', ');
+  const r=await callAI(`אתה מומחה עריכת וידאו. יש לי סרטון עם: ${info}. אורך כולל: ${fmtTime(totalDuration)}. תן 3 המלצות עריכה קצרות ומעשיות בעברית.`);
+  hideAISpin('edit', r||'לא הצלחתי');
+}
+
+async function aiAutoSubtitles(){
+  showAISpin('sub');
+  document.getElementById('res-sub').classList.remove('visible');
+  // Web Speech API for real recording, or AI-generated fake subtitles for demo
+  if(timeline.length===0){ hideAISpin('sub','הוסף קליפ לציר הזמן קודם'); return; }
+  const r=await callAI(`צור 6 כתוביות לסרטון וידאו באורך ${fmtTime(totalDuration)} בעברית. פרמט: "TIME: TEXT" כאשר TIME בשניות (מספר). אחת לכל 5 שניות בערך. הכתוביות צריכות להיות משפטים קצרים שמתאימים לסרטון. החזר רק את הרשימה.`);
+  if(r){
+    subtitles=[];
+    r.split('\n').forEach(line=>{
+      const m=line.match(/^(\d+(?:\.\d+)?)\s*[:：]\s*(.+)/);
+      if(m) subtitles.push({time:parseFloat(m[1]), text:m[2].trim()});
+    });
+    renderSubtitleList();
+    hideAISpin('sub', subtitles.length?`✅ נוצרו ${subtitles.length} כתוביות`:'לא הצלחתי לפענח כתוביות');
+  } else hideAISpin('sub','שגיאה ביצירת כתוביות');
+}
+
+function renderSubtitleList(){
+  const el=document.getElementById('subtitle-list');
+  if(!subtitles.length){ el.innerHTML='<div style="color:var(--muted);font-size:11px;padding:6px">אין כתוביות</div>'; return; }
+  el.innerHTML=subtitles.map((s,i)=>`<div class="sub-item" onclick="currentTime=${s.time};updatePlayhead();drawFrame()">
+    <span class="sub-time">${fmtTime(s.time)}</span>
+    <span class="sub-text">${s.text}</span>
+    <button onclick="event.stopPropagation();subtitles.splice(${i},1);renderSubtitleList()" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:12px">✕</button>
+  </div>`).join('');
+}
+
+async function runAIAll(){
+  aiGenerateTitle();
+  await new Promise(r=>setTimeout(r,500));
+  aiGenerateDesc();
+}
+
+/* ═══════════ EXPORT ═══════════ */
+async function startExport(){
+  if(!timeline.length){ alert('הוסף קליפים לציר הזמן'); return; }
+  const overlay=document.getElementById('export-overlay');
+  overlay.classList.add('visible');
+  document.getElementById('export-label').textContent='מכין ייצוא...';
+  document.getElementById('export-sub').textContent='הסרטון יורד בפורמט WebM';
+
+  const stream=canvas.captureStream(30);
+  const chunks=[];
+  let mimeType='video/webm;codecs=vp9';
+  if(!MediaRecorder.isTypeSupported(mimeType)) mimeType='video/webm';
+  const mr=new MediaRecorder(stream,{mimeType, videoBitsPerSecond:5000000});
+  mr.ondataavailable=e=>{ if(e.data.size>0) chunks.push(e.data); };
+  mr.onstop=()=>{
+    const blob=new Blob(chunks,{type:mimeType});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url; a.download='ai-edit-export.webm'; a.click();
+    URL.revokeObjectURL(url);
+    overlay.classList.remove('visible');
+  };
+
+  mr.start(100);
+  currentTime=0; pause();
+  await new Promise(r=>setTimeout(r,200));
+
+  const totalFrames=Math.ceil(totalDuration*30);
+  let frame=0;
+  const renderNext=()=>{
+    if(frame>=totalFrames){ mr.stop(); return; }
+    currentTime=frame/30;
+    drawFrame();
+    updateSubtitle();
+    const pct=Math.round((frame/totalFrames)*100);
+    document.getElementById('export-prog').style.width=pct+'%';
+    document.getElementById('export-sub').textContent=`${pct}% — ${fmtTime(currentTime)} / ${fmtTime(totalDuration)}`;
+    frame++;
+    setTimeout(renderNext, 1000/30);
+  };
+  renderNext();
+}
+
+/* ═══════════ UI HELPERS ═══════════ */
+function switchAITab(tab){
+  activeAITab=tab;
+  ['ai','filters','text'].forEach(t=>{
+    document.getElementById('ai-tab-'+t).style.display=t===tab?'block':'none';
+  });
+  document.querySelectorAll('.ai-tab').forEach((el,i)=>{
+    el.classList.toggle('active',['ai','filters','text'][i]===tab);
+  });
+}
+
+// drag-over drop zone
+const dz=document.getElementById('drop-zone');
+document.addEventListener('dragover',e=>{e.preventDefault();if(e.target.closest('#drop-zone')) dz.classList.add('drag');});
+document.addEventListener('dragleave',e=>{if(!dz.contains(e.relatedTarget)) dz.classList.remove('drag');});
+document.addEventListener('drop',e=>{
+  e.preventDefault(); dz.classList.remove('drag');
+  if(e.target.closest('.tl-tracks')) return;
+  Array.from(e.dataTransfer.files).forEach(f=>{ if(f.type.startsWith('video/')) addClip(f); });
+});
+
+// keyboard shortcuts
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA') return;
+  if(e.code==='Space'){e.preventDefault();togglePlay();}
+  if(e.code==='ArrowLeft') seekRelative(-2);
+  if(e.code==='ArrowRight') seekRelative(2);
+});
+
+function fmtTime(s){ const m=Math.floor(s/60); return `${m}:${String(Math.floor(s%60)).padStart(2,'0')}`; }
+function randColor(){ return ['#3b82f6','#8b5cf6','#ec4899','#f97316','#22c55e','#eab308','#06b6d4'][Math.floor(Math.random()*7)]; }
+
+// initial frame
+drawFrame();
+</script>
+</body>
+</html>
